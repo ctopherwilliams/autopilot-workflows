@@ -1,0 +1,130 @@
+name: Open a pull request
+
+# Reusable: after a push to a feature branch, open a PR to the default branch
+# if none exists, titled from the last commit (Chris, 2026-12-06, t19u:
+# `git push origin my-branch` should be enough). Auto-merge takes it from
+# there once the reviews are green.
+#
+# Skips: the default branch, bot/*, data/* and agent/* (those have their own flow),
+# branches or commits marked wip/draft/hold/do-not-merge, existing PRs
+# (including drafts and ones with a hold label).
+#
+# A PR opened with GITHUB_TOKEN starts no pull_request workflows, so this
+# dispatches the caller's review/CI workflows on the branch. The caller's
+# autopilot-merge.yml must also accept those workflow_dispatch runs (not only
+# pull_request events) for any non-default branch.
+#
+# The repo setting "Allow GitHub Actions to create and approve pull requests"
+# must be on. Pin the caller to a commit SHA:
+#   name: Open a pull request
+#   on:
+#     push:
+#       branches-ignore: [main, master, "bot/**", "data/**"]
+#   permissions:
+#     contents: read
+#     pull-requests: write
+#     actions: write
+#   jobs:
+#     open:
+#       permissions:
+#         contents: read
+#         pull-requests: write
+#         actions: write
+#       uses: ctopherwilliams/autopilot-workflows/.github/workflows/open-pr.yml@<sha>
+#       with:
+#         review-workflows: reviews.yml ci.yml   # optional, space-separated
+
+on:
+  workflow_call:
+    inputs:
+      skip-prefixes:
+        description: "Space-separated branch prefixes that keep their own flow"
+        type: string
+        default: "bot/ data/ agent/"
+      review-workflows:
+        description: "Space-separated workflow files to dispatch after opening the PR"
+        type: string
+        default: "reviews.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  open:
+    name: open if needed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: write
+    steps:
+      - name: open or skip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SHA: ${{ github.sha }}
+          SKIP_PREFIXES: ${{ inputs.skip-prefixes }}
+          REVIEW_WORKFLOWS: ${{ inputs.review-workflows }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?}" "${REPO:?}" "${REF_NAME:?}" "${DEFAULT_BRANCH:?}" "${SHA:?}"
+          SKIP_PREFIXES=${SKIP_PREFIXES:-"bot/ data/ agent/"}
+          REVIEW_WORKFLOWS=${REVIEW_WORKFLOWS:-"reviews.yml"}
+
+          if [ "$REF_NAME" = "$DEFAULT_BRANCH" ]; then
+            echo "skip: push is to the default branch"
+            exit 0
+          fi
+          for p in $SKIP_PREFIXES; do
+            case "$REF_NAME" in
+              "$p"|"$p"*) echo "skip: branch $REF_NAME starts with $p"; exit 0 ;;
+            esac
+          done
+
+          held() {
+            printf '%s' "$1" | grep -qiE '\[(wip|draft|hold)\]|^(wip|draft)[:/[:space:]]|do[[:space:]-]*not[[:space:]-]*merge'
+          }
+
+          if held "$REF_NAME"; then
+            echo "skip: branch name is a hold or draft marker"
+            exit 0
+          fi
+
+          subject=$(gh api "repos/$REPO/commits/$SHA" --jq .commit.message | head -n 1)
+          subject=${subject:-"$REF_NAME"}
+          if held "$subject"; then
+            echo "skip: last commit is a hold or draft marker"
+            exit 0
+          fi
+
+          existing=$(gh pr list --repo "$REPO" --head "$REF_NAME" --base "$DEFAULT_BRANCH" --state open \
+            --json number,isDraft,labels --jq '.[0] // empty')
+          if [ -n "$existing" ]; then
+            num=$(printf '%s' "$existing" | jq -r .number)
+            draft=$(printf '%s' "$existing" | jq -r .isDraft)
+            labels=$(printf '%s' "$existing" | jq -r '[.labels[].name] | join(",")')
+            if [ "$draft" = "true" ] || printf '%s' "$labels" | grep -qiE '(^|,)(wip|hold|do-not-merge)(,|$)'; then
+              echo "skip: PR #$num is a draft or has a hold label"
+              exit 0
+            fi
+            echo "PR #$num already open for $REF_NAME"
+            exit 0
+          fi
+
+          body="Opened automatically from a push to \`$REF_NAME\` (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/${GITHUB_RUN_ID:-unknown}). Auto-merges when the reviews are green."
+          url=$(gh pr create --repo "$REPO" --base "$DEFAULT_BRANCH" --head "$REF_NAME" --title "$subject" --body "$body")
+          echo "opened $url"
+
+          for wf in $REVIEW_WORKFLOWS; do
+            if gh workflow run "$wf" --repo "$REPO" --ref "$REF_NAME"; then
+              echo "dispatched $wf on $REF_NAME"
+            else
+              echo "::warning::could not dispatch $wf on $REF_NAME"
+            fi
+          done

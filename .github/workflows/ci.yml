@@ -20,10 +20,12 @@ jobs:
           persist-credentials: false
       - name: submit-review tests
         run: bash tests/test-submit.sh
-      - name: workflow step matches scripts/submit-review.sh
+      - name: open-pr tests
+        run: bash tests/test-open-pr.sh
+      - name: workflow steps match their scripts
         run: |
           ./scripts/build.sh
-          git diff --exit-code -- .github/workflows/ai-review.yml
+          git diff --exit-code -- .github/workflows/ai-review.yml .github/workflows/open-pr.yml
       - name: actionlint
         run: |
           set -euo pipefail
