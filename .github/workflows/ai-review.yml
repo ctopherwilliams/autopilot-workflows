@@ -128,6 +128,10 @@ jobs:
           # refuses unless the workflow file is identical to main (that would
           # fail every PR editing the caller). The model gets no GitHub tools.
           github_token: ${{ github.token }}
+          # open-pr.yml dispatches the review workflows as github-actions, and the
+          # action refuses runs started by a bot unless it is listed. Only this
+          # repo's own workflow actor is allowed, not other bots.
+          allowed_bots: "github-actions"
           # Read-only review plus one file to write. No Bash, no gh, no git.
           claude_args: |
             --allowedTools "Read,Write,Glob,Grep"
