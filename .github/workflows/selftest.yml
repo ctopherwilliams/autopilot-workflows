@@ -1,0 +1,21 @@
+name: AI review self-test
+
+# Dispatch on a branch that has an open PR to run the reviewer against it.
+# With no AI key in this repo it must fail closed at "an AI key is configured"
+# after collecting the PR and diff.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ai:
+    name: ai review
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/ai-review.yml
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
