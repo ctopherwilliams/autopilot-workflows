@@ -1,0 +1,9 @@
+{
+  "required": [
+    "test",
+    "security review",
+    "code quality review",
+    "ai review / verdict"
+  ],
+  "postMerge": []
+}
