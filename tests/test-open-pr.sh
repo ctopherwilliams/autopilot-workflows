@@ -41,6 +41,8 @@ run() { # name expect_rc expect_grep env...
 run "skips default branch" 0 "skip: push is to the default" REF_NAME=main
 run "skips bot/ prefix" 0 "starts with bot/" REF_NAME=bot/dexcom-archive
 run "skips data/ prefix" 0 "starts with data/" REF_NAME=data/hvac-snapshots
+run "skips agent/ prefix" 0 "starts with agent/" REF_NAME=agent/host-push
+run "skips bot/tix-export" 0 "starts with bot/" REF_NAME=bot/tix-export
 run "skips wip branch" 0 "hold or draft marker" REF_NAME=wip/experiment
 run "skips [draft] commit" 0 "last commit is a hold" FAKE_COMMIT_MSG='[draft] not ready'
 run "skips do-not-merge commit" 0 "last commit is a hold" FAKE_COMMIT_MSG='do-not-merge until reviewed'

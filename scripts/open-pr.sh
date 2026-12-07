@@ -4,7 +4,7 @@
 #      GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_RUN_ID
 set -euo pipefail
 : "${GH_TOKEN:?}" "${REPO:?}" "${REF_NAME:?}" "${DEFAULT_BRANCH:?}" "${SHA:?}"
-SKIP_PREFIXES=${SKIP_PREFIXES:-"bot/ data/"}
+SKIP_PREFIXES=${SKIP_PREFIXES:-"bot/ data/ agent/"}
 REVIEW_WORKFLOWS=${REVIEW_WORKFLOWS:-"reviews.yml"}
 
 if [ "$REF_NAME" = "$DEFAULT_BRANCH" ]; then
